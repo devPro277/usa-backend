@@ -95,5 +95,35 @@ app.post('/api/attendance/qr-checkin', async (req, res) => {
     return res.status(500).json({ message: "Serverda xatolik yuz berdi" });
   }
 });
+// ADMIN LOGIN ENDPOINT
+app.post("/api/admin/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    // Admin paroli va loginingizni SHU YERDA o'zingiz belgilaysiz:
+    const ADMIN_EMAIL = "admin@unisphera.uz"; // yoki test uchun o'zingiz xohlagan email
+    const ADMIN_PASSWORD = "Admin#123!user";  // Maxsus belgilari bor o'sha parolingiz
+
+    if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+      return res.status(200).json({
+        success: true,
+        message: "Muvaffaqiyatli login qilindi!",
+        token: "admin-fake-jwt-token-12345", // Frontend saqlab olishi uchun token
+        admin: {
+          email: ADMIN_EMAIL,
+          role: "admin"
+        }
+      });
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "Email yoki parol noto'g'ri!"
+      });
+    }
+  } catch (error) {
+    console.error("Admin login xatosi:", error);
+    return res.status(500).json({ message: "Serverda xatolik yuz berdi" });
+  }
+});
 
 startServer();
