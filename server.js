@@ -12,12 +12,12 @@ const startBot = require("./bot/index");
 
 const app = express();
 
-// Middlewares (Mo'ljallangan so'rovlarni qabul qilish sozlamalari)
+// Middlewares
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Bosh sahifa API testi
+// 1. Bosh sahifa API testi
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -25,9 +25,64 @@ app.get("/", (req, res) => {
   });
 });
 
-// API Yo'nalishlari (Routelar)
+// 2. API Yo'nalishlari (Routelar)
 app.use("/api/products", productRoutes);
 app.use("/api/students", studentRoutes);
+
+// 3. ADMIN LOGIN ENDPOINT
+app.post("/api/admin/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const ADMIN_EMAIL = "admin@unisphera.uz"; 
+    const ADMIN_PASSWORD = "Admin#123!user"; 
+
+    if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+      return res.status(200).json({
+        success: true,
+        message: "Muvaffaqiyatli login qilindi!",
+        token: "admin-fake-jwt-token-12345",
+        admin: {
+          email: ADMIN_EMAIL,
+          role: "admin"
+        }
+      });
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "Email yoki parol noto'g'ri!"
+      });
+    }
+  } catch (error) {
+    console.error("Admin login xatosi:", error);
+    return res.status(500).json({ message: "Serverda xatolik yuz berdi" });
+  }
+});
+
+// 4. QR DAVOMAT ENDPOINT
+app.post('/api/attendance/qr-checkin', async (req, res) => {
+  try {
+    const { code } = req.body;
+    console.log("Skanerlangan QR kod matni:", code);
+
+    if (!code) {
+      return res.status(400).json({ message: "QR kod kelmadi" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Davomat tasdiqlandi!",
+      earnedPoints: 10
+    });
+  } catch (error) {
+    console.error("QR Check-in xatosi:", error);
+    return res.status(500).json({ message: "Serverda xatolik yuz berdi" });
+  }
+});
+
+// =========================================================
+// MUHIM: 404 VA ERROR HANDLERLAR BARCHA ROUTELARDAN KEYIN BO'LISHI SHART!
+// =========================================================
 
 // 404 Handler (Mavjud bo'lmagan marshrutlar uchun)
 app.use((req, res) => {
@@ -58,8 +113,14 @@ const startServer = async () => {
       console.log(`Server ${PORT}-portda muvaffaqiyatli ishga tushdi.`);
     });
 
-    // 3. Telegram Botni ishga tushiramiz
-    startBot();
+    // 3. Telegram Botni xavfsiz ishga tushiramiz
+    try {
+      if (typeof startBot === 'function') {
+        startBot();
+      }
+    } catch (botErr) {
+      console.error("Telegram botni ishga tushirishda xato (Server ishlashda davom etadi):", botErr.message);
+    }
 
     // Ishlanmay qolgan unhandledRejection xatoliklarini ushlash
     process.on("unhandledRejection", (err) => {
@@ -70,60 +131,7 @@ const startServer = async () => {
     console.error(`Serverni ishga tushirishda xatolik: ${error.message}`);
   }
 };
-// Express Backend: routes/attendance.js yoki server.js
-
-app.post('/api/attendance/qr-checkin', async (req, res) => {
-  try {
-    const { code } = req.body;
-    console.log("Skanerlangan QR kod matni:", code);
-
-    // 1. QR kodni tekshirish (Masalan: test uchun har qanday kodni qabul qilamiz)
-    if (!code) {
-      return res.status(400).json({ message: "QR kod kelmadi" });
-    }
-
-    // 2. Shu yerda o'quvchiga MongoDB'da +10 XP yoziladi
-    // req.user orqali o'quvchi ID'si olinadi (Telegram initData bergan bo'lsa)
-
-    return res.status(200).json({
-      success: true,
-      message: "Davomat tasdiqlandi!",
-      earnedPoints: 10
-    });
-  } catch (error) {
-    console.error("QR Check-in xatosi:", error);
-    return res.status(500).json({ message: "Serverda xatolik yuz berdi" });
-  }
-});
-// ADMIN LOGIN ENDPOINT
-app.post("/api/admin/login", async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    // Admin paroli va loginingizni SHU YERDA o'zingiz belgilaysiz:
-    const ADMIN_EMAIL = "admin@unisphera.uz"; // yoki test uchun o'zingiz xohlagan email
-    const ADMIN_PASSWORD = "Admin#123!user";  // Maxsus belgilari bor o'sha parolingiz
-
-    if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
-      return res.status(200).json({
-        success: true,
-        message: "Muvaffaqiyatli login qilindi!",
-        token: "admin-fake-jwt-token-12345", // Frontend saqlab olishi uchun token
-        admin: {
-          email: ADMIN_EMAIL,
-          role: "admin"
-        }
-      });
-    } else {
-      return res.status(400).json({
-        success: false,
-        message: "Email yoki parol noto'g'ri!"
-      });
-    }
-  } catch (error) {
-    console.error("Admin login xatosi:", error);
-    return res.status(500).json({ message: "Serverda xatolik yuz berdi" });
-  }
-});
+// Express keshini (ETag) o'chiramiz - har doim 200 OK va yangi ma'lumot ketsin
+app.disable('etag');
 
 startServer();

@@ -9,7 +9,7 @@ const getAllProducts = async (req, res) => {
     const products = await Product.find().sort({ createdAt: -1 });
     return res.status(200).json({
       success: true,
-      data: products,
+      data: products, // MongoDB'dagi haqiqiy mahsulotlar shu yerdan boradi
     });
   } catch (error) {
     console.error(`productController.getAll xatoligi: ${error.message}`);
@@ -82,10 +82,9 @@ const deleteProduct = async (req, res) => {
   }
 };
 
-// @desc    Mahsulot xarid qilish (Atomik va Race-Condition xavfsiz)
+// @desc    Mahsulot xarid qilish
 // @route   POST /api/products/buy
 const buyProduct = async (req, res) => {
-  // Parallel so'rovlarda ma'lumotlar uzviyligini ta'minlash uchun Transaction ishlatamiz
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -101,7 +100,6 @@ const buyProduct = async (req, res) => {
       });
     }
 
-    // DB so'rovlarini session bilan bog'laymiz
     const student = await Student.findById(studentId).session(session);
     const product = await Product.findById(productId).session(session);
 
@@ -135,14 +133,12 @@ const buyProduct = async (req, res) => {
       });
     }
 
-    // Atomik amallar: stock va xp ni kamaytirish
     student.xp -= product.xp_cost;
     product.stock -= 1;
 
     await student.save({ session });
     await product.save({ session });
 
-    // Tranzaksiyani muvaffaqiyatli yakunlaymiz
     await session.commitTransaction();
     session.endSession();
 
