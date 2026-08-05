@@ -246,27 +246,34 @@ const getAdminStats = async (req, res) => {
   }
 };
 
-// @desc    Telegram ID yoki Query Param bo'yicha profilni olish
+// @desc    Telegram ID bo'yicha student profilini olish
 // @route   GET /api/students/profile
 // @route   GET /api/students/telegram/:telegramId
 const getStudentByTelegramId = async (req, res) => {
   try {
-    const telegramId = req.params.telegramId || req.query.telegram_id || req.query.telegramId;
+    const rawId = req.params.telegramId || req.query.telegram_id || req.query.telegramId;
 
-    if (!telegramId) {
+    if (!rawId) {
       return res.status(400).json({
         success: false,
         message: "Telegram ID ko'rsatilmadi!",
       });
     }
 
-    // telegramId yoki telegram_id har ikkala kalit bo'yicha ham izlaymiz
+    const numId = Number(rawId);
+    const strId = String(rawId);
+
+    // 1. Bazadan telegramId / telegram_id / tgId bo'yicha izlaymiz (String ham, Number ham)
     const student = await Student.findOne({
       $or: [
-        { telegramId: String(telegramId) },
-        { telegram_id: String(telegramId) },
+        { telegramId: strId },
+        { telegramId: numId },
+        { telegram_id: strId },
+        { telegram_id: numId },
+        { tgId: strId },
+        { tgId: numId },
       ],
-    });
+    }).lean();
 
     if (!student) {
       return res.status(404).json({
@@ -275,9 +282,18 @@ const getStudentByTelegramId = async (req, res) => {
       });
     }
 
+    // 2. Frontend (StudentLayout.jsx) kutayotgan aniq formatda formatlaymiz
+    const formattedStudent = {
+      ...student,
+      fullName: student.fullName || student.name || "Talaba",
+      phone: student.phone || "Biriktirilmagan",
+      group: student.group || student.groupName || "Guruhsiz",
+      xp: student.xp !== undefined ? student.xp : (student.points || 0),
+    };
+
     return res.status(200).json({
       success: true,
-      data: student,
+      data: formattedStudent,
     });
   } catch (error) {
     console.error(`getStudentByTelegramId xatoligi: ${error.message}`);
@@ -287,7 +303,6 @@ const getStudentByTelegramId = async (req, res) => {
     });
   }
 };
-
 module.exports = {
   getAll,
   create,
