@@ -11,9 +11,14 @@ const normalizePhone = (rawPhone) => {
   return digits.length >= 9 ? digits.slice(-9) : digits;
 };
 
+// Web App URL 'ini .env dan yoki default qiymatdan olish
+const WEB_APP_URL = process.env.WEB_APP_URL || "https://sizning-webapp-url.netlify.app";
+
 const buildMainMenuKeyboard = () => ({
   reply_markup: {
     inline_keyboard: [
+      // 🚀 WEB APP (MINI APP) TUGMASI
+      [{ text: "🚀 Web App Profil (Mini App)", web_app: { url: WEB_APP_URL } }],
       [{ text: "👤 Profil", callback_data: "menu:profile" }],
       [{ text: "🛒 Market", callback_data: "menu:market" }],
       [{ text: "📜 Xaridlarim", callback_data: "menu:history" }],
@@ -69,8 +74,10 @@ const startBot = async () => {
     const telegramId = String(msg.from.id);
 
     try {
-      // Telegram ID bo'yicha bazani tekshiramiz
-      const existingStudent = await Student.findOne({ telegramId });
+      // Telegram ID bo'yicha ham telegramId, ham telegram_id kalitlarini tekshiramiz
+      const existingStudent = await Student.findOne({
+        $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
+      });
 
       if (existingStudent) {
         await bot.sendMessage(
@@ -113,21 +120,17 @@ const startBot = async () => {
       console.log(`Telegram User ID: ${telegramId}`);
       console.log(`Kelgan telefon: ${rawPhone} -> Normalizatsiya: ${incomingShortPhone}`);
 
-      // MongoDB dan barcha talabalarni olish
       const allStudents = await Student.find();
       console.log(`Bazadagi umumiy talabalar soni: ${allStudents.length}`);
 
-      // Admin kiritgan telefon raqami bilan mos keladigan talabani izlash
       const matchedStudent = allStudents.find((student) => {
         const storedPhone = student.phone || student.phoneNumber || "";
         const storedShortPhone = normalizePhone(storedPhone);
         return storedShortPhone.length >= 9 && storedShortPhone === incomingShortPhone;
       });
 
-      // AGAR ADMIN O'QUVCHINI BAZAGA QO'SHMAGAN BO'LSA — BLOCK QILINADI!
       if (!matchedStudent) {
         console.log(`❌ MOS KELADIGAN TALABA TOPILMADI!`);
-        console.log(`Bazadagi telefonlar:`, allStudents.map(s => `${s.fullName}: ${s.phone}`));
 
         await bot.sendMessage(
           chatId,
@@ -140,8 +143,9 @@ const startBot = async () => {
 
       console.log(`✅ Talaba topildi: ${matchedStudent.fullName || matchedStudent.firstName} (ID: ${matchedStudent._id})`);
 
-      // Telegram ID ni saqlab, profilni bog'laymiz
+      // IKKALA MAYDONGA HAM TELEGRAM ID NI SAQLAYMIZ (Backend ham, WebApp ham muammosiz tanishi uchun)
       matchedStudent.telegramId = telegramId;
+      matchedStudent.telegram_id = telegramId;
       await matchedStudent.save();
 
       await bot.sendMessage(
@@ -200,7 +204,10 @@ const startBot = async () => {
   // --- Xaridlar tarixi ---
   const sendPurchaseHistory = async (chatId, telegramId) => {
     try {
-      const student = await Student.findOne({ telegramId });
+      const student = await Student.findOne({
+        $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
+      });
+
       if (!student) {
         return bot.sendMessage(chatId, "⚠️ Profilingiz topilmadi yoki admin tomonidan o'chirilgan. Qaytadan /start bosing.");
       }
@@ -236,7 +243,10 @@ const startBot = async () => {
     const telegramId = String(msg.from.id);
     const text = msg.text.trim();
 
-    const student = await Student.findOne({ telegramId });
+    const student = await Student.findOne({
+      $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
+    });
+
     if (!student) {
       return bot.sendMessage(chatId, "⚠️ Profilingiz topilmadi. Qaytadan /start buyrug'ini yuboring.");
     }
@@ -262,7 +272,9 @@ const startBot = async () => {
     try {
       await bot.answerCallbackQuery(query.id).catch(() => {});
 
-      const student = await Student.findOne({ telegramId });
+      const student = await Student.findOne({
+        $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
+      });
 
       if (!student) {
         await bot.sendMessage(chatId, "⚠️ Profilingiz topilmadi yoki o'chirilgan. Iltimos, /start buyrug'ini yuboring.");

@@ -22,7 +22,6 @@ const getAll = async (req, res) => {
 
     const students = await Student.find(query).sort({ createdAt: -1 }).lean();
 
-    // Front-end moslashuvchanligi uchun fullName/name va xp/points formatlash
     const formattedStudents = students.map((s) => ({
       ...s,
       name: s.fullName,
@@ -61,7 +60,6 @@ const create = async (req, res) => {
 
     const rawPhone = cleanPhone(phone);
 
-    // Telefon raqami takrorlanishini to'g'ridan-to'g'ri MongoDB orqali tezkor qidirish
     const existingStudent = await Student.findOne({
       phone: { $regex: rawPhone.slice(-9), $options: "i" },
     });
@@ -219,12 +217,10 @@ const getAdminStats = async (req, res) => {
   try {
     const totalStudents = await Student.countDocuments();
 
-    // Statusi 'pending' bo'lgan kutilayotgan buyurtmalar soni
     const pendingOrders = await Order.countDocuments({
       $or: [{ status: "pending" }, { status: { $exists: false } }],
     });
 
-    // Barcha muomaladagi XP yig'indisini aggregate orqali tezkor hisoblash
     const xpAggregation = await Student.aggregate([
       {
         $group: {
@@ -250,14 +246,27 @@ const getAdminStats = async (req, res) => {
   }
 };
 
-// @desc    Telegram ID bo'yicha o'quvchi profilini olish
+// @desc    Telegram ID yoki Query Param bo'yicha profilni olish
+// @route   GET /api/students/profile
 // @route   GET /api/students/telegram/:telegramId
 const getStudentByTelegramId = async (req, res) => {
   try {
-    const { telegramId } = req.params;
+    const telegramId = req.params.telegramId || req.query.telegram_id || req.query.telegramId;
 
-    // Telegram ID String yoki Number bo'lishi mumkin, ikkala holatni ham qidiramiz
-    const student = await Student.findOne({ telegramId: String(telegramId) });
+    if (!telegramId) {
+      return res.status(400).json({
+        success: false,
+        message: "Telegram ID ko'rsatilmadi!",
+      });
+    }
+
+    // telegramId yoki telegram_id har ikkala kalit bo'yicha ham izlaymiz
+    const student = await Student.findOne({
+      $or: [
+        { telegramId: String(telegramId) },
+        { telegram_id: String(telegramId) },
+      ],
+    });
 
     if (!student) {
       return res.status(404).json({
@@ -286,4 +295,5 @@ module.exports = {
   update,
   remove,
   getAdminStats,
+  getStudentByTelegramId,
 };
