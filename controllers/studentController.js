@@ -246,12 +246,13 @@ const getAdminStats = async (req, res) => {
   }
 };
 
-// @desc    Telegram ID bo'yicha student profilini olish
+// @desc    Telegram ID bo'yicha student profilini olish va bog'lash
 // @route   GET /api/students/profile
 // @route   GET /api/students/telegram/:telegramId
 const getStudentByTelegramId = async (req, res) => {
   try {
     const rawId = req.params.telegramId || req.query.telegram_id || req.query.telegramId;
+    const { email, phone } = req.query;
 
     if (!rawId) {
       return res.status(400).json({
@@ -263,8 +264,8 @@ const getStudentByTelegramId = async (req, res) => {
     const numId = Number(rawId);
     const strId = String(rawId);
 
-    // 1. Bazadan telegramId / telegram_id / tgId bo'yicha izlaymiz (String ham, Number ham)
-    const student = await Student.findOne({
+    // 1. Avval talabani telegramId bo'yicha qidiramiz
+    let student = await Student.findOne({
       $or: [
         { telegramId: strId },
         { telegramId: numId },
@@ -273,22 +274,47 @@ const getStudentByTelegramId = async (req, res) => {
         { tgId: strId },
         { tgId: numId },
       ],
-    }).lean();
+    });
 
+    // 2. Agar topilmasa, so'rovda yuborilgan boshqa ma'lumotlar (email yoki phone) orqali qidirib ko'ramiz
+    if (!student && (email || phone)) {
+      const queryConditions = [];
+      if (email) {
+        queryConditions.push({ email: String(email).trim().toLowerCase() });
+      }
+      if (phone) {
+        const cleanReqPhone = cleanPhone(phone);
+        queryConditions.push({ phone: { $regex: cleanReqPhone.slice(-9), $options: "i" } });
+        queryConditions.push({ phone: String(phone).trim() });
+      }
+
+      if (queryConditions.length > 0) {
+        const foundByDetails = await Student.findOne({ $or: queryConditions });
+        
+        // 3. Agar bu usul bilan talaba topilsa, uning profiliga Telegram ID'sini update qilamiz
+        if (foundByDetails) {
+          foundByDetails.telegramId = strId;
+          student = await foundByDetails.save();
+        }
+      }
+    }
+
+    // 4. Agar hech qaysi holatda topilmasa
     if (!student) {
       return res.status(404).json({
         success: false,
-        message: "Telegram hisobingizga bog'langan o'quvchi topilmadi!",
+        message: "Haqiqiy talaba topilmadi, iltimos admin bilan bog'laning",
       });
     }
 
-    // 2. Frontend (StudentLayout.jsx) kutayotgan aniq formatda formatlaymiz
+    const studentObj = student.toObject ? student.toObject() : student;
+
     const formattedStudent = {
-      ...student,
-      fullName: student.fullName || student.name || "Talaba",
-      phone: student.phone || "Biriktirilmagan",
-      group: student.group || student.groupName || "Guruhsiz",
-      xp: student.xp !== undefined ? student.xp : (student.points || 0),
+      ...studentObj,
+      fullName: studentObj.fullName || studentObj.name || "Talaba",
+      phone: studentObj.phone || "Biriktirilmagan",
+      group: studentObj.group || studentObj.groupName || "Guruhsiz",
+      xp: studentObj.xp !== undefined ? studentObj.xp : (studentObj.points || 0),
     };
 
     return res.status(200).json({

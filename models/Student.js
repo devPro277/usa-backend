@@ -7,6 +7,13 @@ const studentSchema = new mongoose.Schema(
       required: [true, "Talabaning to'liq ismi (fullName) kiritilishi shart!"],
       trim: true,
     },
+    email: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      lowercase: true,
+    },
     phone: {
       type: String,
       required: [true, "Telefon raqami (phone) kiritilishi shart!"],
