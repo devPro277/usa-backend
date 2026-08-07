@@ -17,7 +17,6 @@ const WEB_APP_URL = process.env.WEB_APP_URL || "https://sizning-webapp-url.netli
 const buildMainMenuKeyboard = () => ({
   reply_markup: {
     inline_keyboard: [
-      // 🚀 WEB APP (MINI APP) TUGMASI
       [{ text: "🚀 Web App Profil (Mini App)", web_app: { url: WEB_APP_URL } }],
       [{ text: "👤 Profil", callback_data: "menu:profile" }],
       [{ text: "🛒 Market", callback_data: "menu:market" }],
@@ -41,15 +40,12 @@ const buildPhoneRequestKeyboard = () => ({
   },
 });
 
-const startBot = async () => {
-  const token = process.env.BOT_TOKEN;
+const token = process.env.BOT_TOKEN;
 
-  if (!token) {
-    console.warn("OGOHLANTIRISH: BOT_TOKEN .env faylida topilmadi.");
-    return null;
-  }
+let bot = null;
 
-  const bot = new TelegramBot(token, {
+if (token) {
+  bot = new TelegramBot(token, {
     polling: {
       interval: 300,
       autoStart: true,
@@ -57,12 +53,9 @@ const startBot = async () => {
     }
   });
 
-  try {
-    await bot.deleteWebHook();
-    console.log("--> Webhook muvaffaqiyatli o'chirildi (Polling rejimiga o'tildi).");
-  } catch (whErr) {
-    console.error("Webhook o'chirishda xatolik:", whErr.message);
-  }
+  bot.deleteWebHook()
+    .then(() => console.log("--> Webhook muvaffaqiyatli o'chirildi (Polling rejimiga o'tildi)."))
+    .catch((whErr) => console.error("Webhook o'chirishda xatolik:", whErr.message));
 
   bot.on("polling_error", (error) => {
     console.error(`Telegram bot polling xatoligi: ${error.message}`);
@@ -74,7 +67,6 @@ const startBot = async () => {
     const telegramId = String(msg.from.id);
 
     try {
-      // Telegram ID bo'yicha ham telegramId, ham telegram_id kalitlarini tekshiramiz
       const existingStudent = await Student.findOne({
         $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
       });
@@ -88,7 +80,6 @@ const startBot = async () => {
         return;
       }
 
-      // Agar topilmasa, kontakt so'raymiz
       await bot.sendMessage(
         chatId,
         "Assalomu alaykum! *UniSphere Academy* botiga xush kelibsiz.\n\n" +
@@ -116,12 +107,7 @@ const startBot = async () => {
       const rawPhone = msg.contact.phone_number;
       const incomingShortPhone = normalizePhone(rawPhone);
 
-      console.log(`\n--- KONTAKT QABUL QILINDI ---`);
-      console.log(`Telegram User ID: ${telegramId}`);
-      console.log(`Kelgan telefon: ${rawPhone} -> Normalizatsiya: ${incomingShortPhone}`);
-
       const allStudents = await Student.find();
-      console.log(`Bazadagi umumiy talabalar soni: ${allStudents.length}`);
 
       const matchedStudent = allStudents.find((student) => {
         const storedPhone = student.phone || student.phoneNumber || "";
@@ -130,8 +116,6 @@ const startBot = async () => {
       });
 
       if (!matchedStudent) {
-        console.log(`❌ MOS KELADIGAN TALABA TOPILMADI!`);
-
         await bot.sendMessage(
           chatId,
           "❌ Kechirasiz, sizning telefon raqamingiz tizimda topilmadi!\n\n" +
@@ -141,9 +125,6 @@ const startBot = async () => {
         return;
       }
 
-      console.log(`✅ Talaba topildi: ${matchedStudent.fullName || matchedStudent.firstName} (ID: ${matchedStudent._id})`);
-
-      // IKKALA MAYDONGA HAM TELEGRAM ID NI SAQLAYMIZ (Backend ham, WebApp ham muammosiz tanishi uchun)
       matchedStudent.telegramId = telegramId;
       matchedStudent.telegram_id = telegramId;
       await matchedStudent.save();
@@ -363,8 +344,8 @@ const startBot = async () => {
   });
 
   console.log("Telegram bot muvaffaqiyatli ishga tushdi (polling rejimida).");
-  return bot;
-};
-// bot/index.js fayli oxirida:
+} else {
+  console.warn("OGOHLANTIRISH: BOT_TOKEN .env faylida topilmadi.");
+}
+
 module.exports = bot;
-module.exports = startBot;
