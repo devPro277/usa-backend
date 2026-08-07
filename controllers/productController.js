@@ -85,12 +85,23 @@ const deleteProduct = async (req, res) => {
 
 // @desc    Mahsulot xarid qilish va Adminga bildirishnoma yuborish
 // @route   POST /api/products/buy
+// controllers/productController.js
+
+const mongoose = require("mongoose");
+const Product = require("../models/Product");
+const Student = require("../models/Student");
+const bot = require("../bot/index");
+
+// ... (getAllProducts, createProduct, deleteProduct o'zgarishsiz qoladi)
+
 const buyProduct = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
   try {
     const { studentId, productId } = req.body;
+
+    console.log("📥 BUY REQUEST RECEIVED:", { studentId, productId });
 
     if (!studentId || !productId) {
       await session.abortTransaction();
@@ -101,18 +112,28 @@ const buyProduct = async (req, res) => {
       });
     }
 
-    const student = await Student.findById(studentId).session(session);
+    // 💡 ID MongoDB _id yoki Telegram ID bo'lishi mumkinligini inobatga olib qidiramiz
+    let student = null;
+    if (mongoose.Types.ObjectId.isValid(studentId)) {
+      student = await Student.findById(studentId).session(session);
+    }
+    if (!student) {
+      student = await Student.findOne({ telegramId: studentId }).session(session);
+    }
+
     const product = await Product.findById(productId).session(session);
 
     if (!student) {
       await session.abortTransaction();
       session.endSession();
+      console.error("❌ Student topilmadi:", studentId);
       return res.status(404).json({ success: false, message: "Talaba topilmadi!" });
     }
 
     if (!product) {
       await session.abortTransaction();
       session.endSession();
+      console.error("❌ Product topilmadi:", productId);
       return res.status(404).json({ success: false, message: "Mahsulot topilmadi!" });
     }
 
@@ -134,7 +155,7 @@ const buyProduct = async (req, res) => {
       });
     }
 
-    // Tranzaksiya bajariladi
+    // Tranzaksiyani bajarish
     student.xp -= product.xp_cost;
     product.stock -= 1;
 
@@ -144,10 +165,12 @@ const buyProduct = async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
-    // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH (Tranzaksiya muvaffaqiyatli yopilgach)
+    // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH
     const adminChatId = process.env.ADMIN_TELEGRAM_ID;
 
-    if (adminChatId && bot) {
+    console.log("📲 ADMIN TELEGRAM ID:", adminChatId);
+
+    if (adminChatId) {
       const messageText = 
 `🛍 *YANGI XARID AMALGA OSHIRILDI!*
 
@@ -160,14 +183,21 @@ const buyProduct = async (req, res) => {
 📦 *Qolgan sotuv soni:* ${product.stock} ta`;
 
       try {
-        if (bot.telegram && typeof bot.telegram.sendMessage === 'function') {
+        // Telegraf / node-telegram-bot-api har ikkala holat uchun xavfsiz chaqiruv:
+        if (bot && bot.telegram && typeof bot.telegram.sendMessage === 'function') {
           await bot.telegram.sendMessage(adminChatId, messageText, { parse_mode: "Markdown" });
-        } else if (typeof bot.sendMessage === 'function') {
+          console.log("✅ Adminga xabar muvaffaqiyatli ketdi!");
+        } else if (bot && typeof bot.sendMessage === 'function') {
           await bot.sendMessage(adminChatId, messageText, { parse_mode: "Markdown" });
+          console.log("✅ Adminga xabar muvaffaqiyatli ketdi!");
+        } else {
+          console.error("❌ Bot instance topilmadi yoki sendMessage funksiyasi yo'q!");
         }
       } catch (botErr) {
-        console.error("Adminga Telegram xabari yuborishda xatolik:", botErr.message);
+        console.error("❌ Telegram Bot yuborishda xatolik:", botErr.message);
       }
+    } else {
+      console.error("❌ ADMIN_TELEGRAM_ID .env da topilmadi!");
     }
 
     return res.status(200).json({
@@ -181,7 +211,7 @@ const buyProduct = async (req, res) => {
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
-    console.error(`productController.buyProduct xatoligi: ${error.message}`);
+    console.error(`❌ productController.buyProduct xatoligi: ${error.message}`);
     return res.status(500).json({
       success: false,
       message: "Xaridni amalga oshirishda server xatoligi yuz berdi!",
@@ -195,3 +225,4 @@ module.exports = {
   deleteProduct,
   buyProduct,
 };
+

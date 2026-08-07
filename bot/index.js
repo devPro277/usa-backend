@@ -365,5 +365,6 @@ const startBot = async () => {
   console.log("Telegram bot muvaffaqiyatli ishga tushdi (polling rejimida).");
   return bot;
 };
-
+// bot/index.js fayli oxirida:
+module.exports = bot;
 module.exports = startBot;
