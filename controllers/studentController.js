@@ -7,37 +7,28 @@ const cleanPhone = (phone) => String(phone || "").replace(/\D/g, "");
 // @desc    Hamma talabalarni olish
 // @route   GET /api/students
 // @access  Public
-const getAll = async (req, res) => {
+// controllers/studentController.js
+
+exports.getAll = async (req, res) => {
   try {
-    const { search, group } = req.query;
-    const query = {};
+    const { group } = req.query;
+    let query = {};
 
-    if (search) {
-      query.fullName = { $regex: search, $options: "i" };
-    }
-
+    // Agar so'rovda group kelgan bo'lsa (masalan: /api/students?group=frontend-01)
     if (group) {
       query.group = group;
     }
 
-    const students = await Student.find(query).sort({ createdAt: -1 }).lean();
+    // Talabalarni XP bo'yicha kamayish tartibida (TOP 10) saralaymiz
+    const students = await Student.find(query).sort({ xp: -1 });
 
-    const formattedStudents = students.map((s) => ({
-      ...s,
-      name: s.fullName,
-      points: s.xp || 0,
-    }));
-
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
-      data: formattedStudents,
+      data: students,
     });
   } catch (error) {
-    console.error(`studentController.getAll xatoligi: ${error.message}`);
-    return res.status(500).json({
-      success: false,
-      message: "Talabalarni olishda server xatoligi yuz berdi!",
-    });
+    console.error("Talabalarni olishda xatolik:", error);
+    res.status(500).json({ success: false, message: error.message });
   }
 };
 
