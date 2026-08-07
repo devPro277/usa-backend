@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Student = require("../models/Student");
-const bot = require("../bot/index"); // Telegram bot instance (faylingiz joylashuviga qarab path'ni to'g'rilab oling)
+const bot = require("../bot/index"); 
 
 // @desc    Barcha mahsulotlarni olish
 // @route   GET /api/products
