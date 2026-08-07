@@ -87,10 +87,6 @@ const deleteProduct = async (req, res) => {
 // @route   POST /api/products/buy
 // controllers/productController.js
 
-const mongoose = require("mongoose");
-const Product = require("../models/Product");
-const Student = require("../models/Student");
-const bot = require("../bot/index");
 
 // ... (getAllProducts, createProduct, deleteProduct o'zgarishsiz qoladi)
 
