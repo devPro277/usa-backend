@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Student = require("../models/Student");
+const bot = require("../bot/index"); // Telegram bot instance (faylingiz joylashuviga qarab path'ni to'g'rilab oling)
 
 // @desc    Barcha mahsulotlarni olish
 // @route   GET /api/products
@@ -9,7 +10,7 @@ const getAllProducts = async (req, res) => {
     const products = await Product.find().sort({ createdAt: -1 });
     return res.status(200).json({
       success: true,
-      data: products, // MongoDB'dagi haqiqiy mahsulotlar shu yerdan boradi
+      data: products,
     });
   } catch (error) {
     console.error(`productController.getAll xatoligi: ${error.message}`);
@@ -82,7 +83,7 @@ const deleteProduct = async (req, res) => {
   }
 };
 
-// @desc    Mahsulot xarid qilish
+// @desc    Mahsulot xarid qilish va Adminga bildirishnoma yuborish
 // @route   POST /api/products/buy
 const buyProduct = async (req, res) => {
   const session = await mongoose.startSession();
@@ -133,6 +134,7 @@ const buyProduct = async (req, res) => {
       });
     }
 
+    // Tranzaksiya bajariladi
     student.xp -= product.xp_cost;
     product.stock -= 1;
 
@@ -141,6 +143,32 @@ const buyProduct = async (req, res) => {
 
     await session.commitTransaction();
     session.endSession();
+
+    // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH (Tranzaksiya muvaffaqiyatli yopilgach)
+    const adminChatId = process.env.ADMIN_TELEGRAM_ID;
+
+    if (adminChatId && bot) {
+      const messageText = 
+`🛍 *YANGI XARID AMALGA OSHIRILDI!*
+
+👤 *Talaba:* ${student.fullName || student.name || 'Noma\'lum'}
+📞 *Tel:* ${student.phone || 'Kiritilmagan'}
+👥 *Guruh:* ${student.group || 'Noma\'lum'}
+📦 *Mahsulot:* ${product.name}
+💰 *Narxi:* ${product.xp_cost} XP
+📉 *Qolgan balans:* ${student.xp} XP
+📦 *Qolgan sotuv soni:* ${product.stock} ta`;
+
+      try {
+        if (bot.telegram && typeof bot.telegram.sendMessage === 'function') {
+          await bot.telegram.sendMessage(adminChatId, messageText, { parse_mode: "Markdown" });
+        } else if (typeof bot.sendMessage === 'function') {
+          await bot.sendMessage(adminChatId, messageText, { parse_mode: "Markdown" });
+        }
+      } catch (botErr) {
+        console.error("Adminga Telegram xabari yuborishda xatolik:", botErr.message);
+      }
+    }
 
     return res.status(200).json({
       success: true,
