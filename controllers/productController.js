@@ -108,13 +108,16 @@ const buyProduct = async (req, res) => {
       });
     }
 
-    // 💡 ID MongoDB _id yoki Telegram ID bo'lishi mumkinligini inobatga olib qidiramiz
+    // 💡 ID MongoDB _id, telegramId yoki telegram_id bo'lishini e'tiborga olib qidiramiz
     let student = null;
     if (mongoose.Types.ObjectId.isValid(studentId)) {
       student = await Student.findById(studentId).session(session);
     }
+    
     if (!student) {
-      student = await Student.findOne({ telegramId: studentId }).session(session);
+      student = await Student.findOne({
+        $or: [{ telegramId: String(studentId) }, { telegram_id: String(studentId) }],
+      }).session(session);
     }
 
     const product = await Product.findById(productId).session(session);
@@ -161,39 +164,40 @@ const buyProduct = async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
-    // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH
-    const adminChatId = process.env.ADMIN_TELEGRAM_ID;
+    // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH (Bir nechta admin ID bo'lsa ham ishlaydi)
+    const adminIds = process.env.ADMIN_TELEGRAM_ID
+      ? process.env.ADMIN_TELEGRAM_ID.split(",").map((id) => id.trim()).filter(Boolean)
+      : [];
 
-    console.log("📲 ADMIN TELEGRAM ID:", adminChatId);
-
-    if (adminChatId) {
+    if (adminIds.length > 0) {
       const messageText = 
 `🛍 *YANGI XARID AMALGA OSHIRILDI!*
 
-👤 *Talaba:* ${student.fullName || student.name || 'Noma\'lum'}
-📞 *Tel:* ${student.phone || 'Kiritilmagan'}
+👤 *Talaba:* ${student.fullName || student.firstName || student.name || 'Noma\'lum'}
+📞 *Tel:* ${student.phone || student.phoneNumber || 'Kiritilmagan'}
 👥 *Guruh:* ${student.group || 'Noma\'lum'}
-📦 *Mahsulot:* ${product.name}
+🎁 *Mahsulot:* ${product.name}
 💰 *Narxi:* ${product.xp_cost} XP
 📉 *Qolgan balans:* ${student.xp} XP
 📦 *Qolgan sotuv soni:* ${product.stock} ta`;
 
-      try {
-        // Telegraf / node-telegram-bot-api har ikkala holat uchun xavfsiz chaqiruv:
-        if (bot && bot.telegram && typeof bot.telegram.sendMessage === 'function') {
-          await bot.telegram.sendMessage(adminChatId, messageText, { parse_mode: "Markdown" });
-          console.log("✅ Adminga xabar muvaffaqiyatli ketdi!");
-        } else if (bot && typeof bot.sendMessage === 'function') {
-          await bot.sendMessage(adminChatId, messageText, { parse_mode: "Markdown" });
-          console.log("✅ Adminga xabar muvaffaqiyatli ketdi!");
-        } else {
-          console.error("❌ Bot instance topilmadi yoki sendMessage funksiyasi yo'q!");
+      for (const adminId of adminIds) {
+        try {
+          if (bot && typeof bot.sendMessage === "function") {
+            await bot.sendMessage(adminId, messageText, { parse_mode: "Markdown" });
+            console.log(`✅ Adminga (${adminId}) xabar muvaffaqiyatli ketdi!`);
+          } else if (bot && bot.telegram && typeof bot.telegram.sendMessage === "function") {
+            await bot.telegram.sendMessage(adminId, messageText, { parse_mode: "Markdown" });
+            console.log(`✅ Adminga (${adminId}) xabar muvaffaqiyatli ketdi!`);
+          } else {
+            console.warn("⚠️ Bot instance topilmadi yoki sendMessage funksiyasi yo'q!");
+          }
+        } catch (botErr) {
+          console.error(`❌ Admin (${adminId}) ga Telegram xabar yuborishda xatolik:`, botErr.message);
         }
-      } catch (botErr) {
-        console.error("❌ Telegram Bot yuborishda xatolik:", botErr.message);
       }
     } else {
-      console.error("❌ ADMIN_TELEGRAM_ID .env da topilmadi!");
+      console.warn("⚠️ ADMIN_TELEGRAM_ID .env da topilmadi yoki bo'sh!");
     }
 
     return res.status(200).json({

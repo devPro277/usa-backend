@@ -343,9 +343,10 @@ if (token) {
     }
   });
 
-  console.log("Telegram bot muvaffaqiyatli ishga tushdi (polling rejimida).");
+ console.log("Telegram bot muvaffaqiyatli ishga tushdi (polling rejimida).");
 } else {
   console.warn("OGOHLANTIRISH: BOT_TOKEN .env faylida topilmadi.");
 }
 
+// Global scope'da export qilamiz
 module.exports = bot;
