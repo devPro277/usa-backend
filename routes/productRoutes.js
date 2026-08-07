@@ -9,15 +9,15 @@ const {
   buyProduct,
 } = require("../controllers/productController");
 
-// 🎯 Barcha mahsulotlarni olish (GET) va Yangi mahsulot qo'shish (POST)
+// 1. Barcha mahsulotlarni olish (GET) va Yangi mahsulot qo'shish (POST)
 router.route("/")
   .get(getAllProducts)
   .post(createProduct);
 
-// 🎯 Xarid qilish (POST)
-router.route("/buy").post(buyProduct);
+// 2. Xarid qilish (POST) - Parametrli route'lardan TEPADA turishi shart!
+router.post("/buy", buyProduct);
 
-// 🎯 Mahsulotni tahrirlash (PUT)
+// 3. ID bo'yicha mahsulotni tahrirlash (PUT)
 router.put("/:id", async (req, res) => {
   try {
     const { name, xp_cost, stock, imageUrl } = req.body;
@@ -25,21 +25,21 @@ router.put("/:id", async (req, res) => {
     const updatedProduct = await Product.findByIdAndUpdate(
       req.params.id,
       { name, xp_cost, stock, imageUrl },
-      { new: true } // Yangilangan hujjatni qaytarish uchun
+      { new: true }
     );
 
     if (!updatedProduct) {
-      return res.status(404).json({ message: "Mahsulot topilmadi!" });
+      return res.status(404).json({ success: false, message: "Mahsulot topilmadi!" });
     }
 
-    res.json({ success: true, data: updatedProduct });
+    return res.json({ success: true, data: updatedProduct });
   } catch (error) {
     console.error("PUT Error:", error);
-    res.status(500).json({ message: "Serverda xatolik yuz berdi" });
+    return res.status(500).json({ success: false, message: "Serverda xatolik yuz berdi" });
   }
 });
 
-// 🎯 Mahsulotni o'chirish (DELETE)
-router.route("/:id").delete(deleteProduct);
+// 4. Mahsulotni o'chirish (DELETE)
+router.delete("/:id", deleteProduct);
 
 module.exports = router;
