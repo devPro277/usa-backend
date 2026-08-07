@@ -9,15 +9,14 @@ const {
   buyProduct,
 } = require("../controllers/productController");
 
-// 1. Barcha mahsulotlarni olish (GET) va Yangi mahsulot qo'shish (POST)
-router.route("/")
-  .get(getAllProducts)
-  .post(createProduct);
+// Barcha mahsulotlarni olish va yangi qo'shish
+router.get("/", getAllProducts);
+router.post("/", createProduct);
 
-// 2. Xarid qilish (POST) - Parametrli route'lardan TEPADA turishi shart!
+// Mahsulot xarid qilish
 router.post("/buy", buyProduct);
 
-// 3. ID bo'yicha mahsulotni tahrirlash (PUT)
+// Mahsulotni tahrirlash
 router.put("/:id", async (req, res) => {
   try {
     const { name, xp_cost, stock, imageUrl } = req.body;
@@ -39,7 +38,7 @@ router.put("/:id", async (req, res) => {
   }
 });
 
-// 4. Mahsulotni o'chirish (DELETE)
+// Mahsulotni o'chirish
 router.delete("/:id", deleteProduct);
 
 module.exports = router;
