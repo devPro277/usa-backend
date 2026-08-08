@@ -9,17 +9,15 @@ const cleanPhone = (phone) => String(phone || "").replace(/\D/g, "");
 // @access  Public
 // controllers/studentController.js
 
-exports.getAll = async (req, res) => {
+const getAll = async (req, res) => {
   try {
     const { group } = req.query;
     let query = {};
 
-    // Agar so'rovda group kelgan bo'lsa (masalan: /api/students?group=frontend-01)
     if (group) {
       query.group = group;
     }
 
-    // Talabalarni XP bo'yicha kamayish tartibida (TOP 10) saralaymiz
     const students = await Student.find(query).sort({ xp: -1 });
 
     res.status(200).json({
