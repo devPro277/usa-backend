@@ -1,0 +1,101 @@
+const Teacher = require("../models/Teacher");
+
+// Barcha ustozlarni olish
+const getAll = async (req, res) => {
+  try {
+    const teachers = await Teacher.find().sort({ createdAt: -1 });
+    return res.status(200).json({
+      success: true,
+      data: teachers,
+    });
+  } catch (error) {
+    console.error("Ustozlarni olishda xatolik:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Yangi ustoz qo'shish
+const create = async (req, res) => {
+  try {
+    const { name, phone, subject, telegramChatId } = req.body;
+
+    if (!name) {
+      return res.status(400).json({
+        success: false,
+        message: "Ustozning ismi (name) kiritilishi shart!",
+      });
+    }
+
+    const teacher = await Teacher.create({
+      name: String(name).trim(),
+      phone: phone ? String(phone).trim() : "",
+      subject: subject ? String(subject).trim() : "",
+      telegramChatId: telegramChatId ? String(telegramChatId).trim() : "",
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: teacher,
+    });
+  } catch (error) {
+    console.error("Ustoz qo'shishda xatolik:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Ustozni tahrirlash
+const update = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, phone, subject, telegramChatId } = req.body;
+
+    const teacher = await Teacher.findById(id);
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: "Ustoz topilmadi!" });
+    }
+
+    if (name !== undefined) teacher.name = String(name).trim();
+    if (phone !== undefined) teacher.phone = String(phone).trim();
+    if (subject !== undefined) teacher.subject = String(subject).trim();
+    if (telegramChatId !== undefined) teacher.telegramChatId = String(telegramChatId).trim();
+
+    const updatedTeacher = await teacher.save();
+
+    return res.status(200).json({
+      success: true,
+      data: updatedTeacher,
+    });
+  } catch (error) {
+    console.error("Ustozni tahrirlashda xatolik:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Ustozni o'chirish
+const remove = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const teacher = await Teacher.findById(id);
+
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: "Ustoz topilmadi!" });
+    }
+
+    await Teacher.deleteOne({ _id: id });
+
+    return res.status(200).json({
+      success: true,
+      data: { _id: id },
+    });
+  } catch (error) {
+    console.error("Ustozni o'chirishda xatolik:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = {
+  getAll,
+  create,
+  update,
+  remove,
+};

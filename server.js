@@ -8,6 +8,8 @@ const cors = require("cors");
 const connectDB = require("./config/db");
 const productRoutes = require("./routes/productRoutes");
 const studentRoutes = require("./routes/studentRoutes");
+const teacherRoutes = require("./routes/teacherRoutes");
+const groupRoutes = require("./routes/groupRoutes");
 const startBot = require("./bot/index"); 
 
 const app = express();
@@ -28,6 +30,8 @@ app.get("/", (req, res) => {
 // 2. API Yo'nalishlari (Routelar)
 app.use("/api/products", productRoutes);
 app.use("/api/students", studentRoutes);
+app.use("/api/teachers", teacherRoutes);
+app.use("/api/groups", groupRoutes);
 
 // 3. ADMIN LOGIN ENDPOINT
 app.post("/api/admin/login", async (req, res) => {
