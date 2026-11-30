@@ -14,8 +14,15 @@ const startBot = require("./bot/index");
 
 const app = express();
 
+app.use(cors({
+  origin: [
+    /\.vercel\.app$/,
+    'http://localhost:5173'
+  ],
+  credentials: true
+}));
+
 // Middlewares
-app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
