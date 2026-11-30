@@ -4,6 +4,14 @@ const Order = require("../models/Order");
 // Telefon raqamni standart shaklga keltirish (faqat raqamlar)
 const cleanPhone = (phone) => String(phone || "").replace(/\D/g, "");
 
+// Oxirgi 9 raqam bo'yicha regex. Bazada "+998 90 123 45 67" kabi saqlangan bo'lsa ham mos keladi.
+// Raqam 9 tadan kam bo'lsa null qaytaradi (aks holda bo'sh regex HAMMA talabaga mos kelib qolardi).
+const phoneRegex = (phone) => {
+  const last9 = cleanPhone(phone).slice(-9);
+  if (last9.length < 9) return null;
+  return new RegExp(last9.split("").join("\\D*") + "\\D*$");
+};
+
 // @desc    Hamma talabalarni olish
 // @route   GET /api/students
 // @access  Public
@@ -49,9 +57,8 @@ const create = async (req, res) => {
 
     const rawPhone = cleanPhone(phone);
 
-    const existingStudent = await Student.findOne({
-      phone: { $regex: rawPhone.slice(-9), $options: "i" },
-    });
+    const dupRegex = phoneRegex(rawPhone);
+    const existingStudent = dupRegex ? await Student.findOne({ phone: dupRegex }) : null;
 
     if (existingStudent) {
       return res.status(400).json({
@@ -175,6 +182,25 @@ const update = async (req, res) => {
   }
 };
 
+// @desc    Talabani ID bo'yicha olish
+// @route   GET /api/students/:id
+const getById = async (req, res) => {
+  try {
+    const student = await Student.findById(req.params.id);
+    if (!student) {
+      return res.status(404).json({ success: false, message: "Talaba topilmadi!" });
+    }
+    const obj = student.toObject();
+    return res.status(200).json({
+      success: true,
+      data: { ...obj, name: obj.fullName, points: obj.xp },
+    });
+  } catch (error) {
+    console.error(`studentController.getById xatoligi: ${error.message}`);
+    return res.status(400).json({ success: false, message: "Noto'g'ri talaba ID!" });
+  }
+};
+
 // @desc    Talabani ID bo'yicha o'chirish
 // @route   DELETE /api/students/:id
 // @access  Public
@@ -250,20 +276,19 @@ const getStudentByTelegramId = async (req, res) => {
       });
     }
 
-    const numId = Number(rawId);
-    const strId = String(rawId);
+    const strId = String(rawId).trim();
+    // "undefined", "null", NaN va hokazolarni Mongo'ga yubormaymiz
+    if (!/^\d+$/.test(strId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Telegram ID noto'g'ri formatda!",
+      });
+    }
 
     // 1. Avval talabani telegramId bo'yicha qidiramiz
-    let student = await Student.findOne({
-      $or: [
-        { telegramId: strId },
-        { telegramId: numId },
-        { telegram_id: strId },
-        { telegram_id: numId },
-        { tgId: strId },
-        { tgId: numId },
-      ],
-    });
+    // Faqat sxemada bor maydon (telegramId). Sxemada yo'q maydonlar so'rovdan olib tashlanib,
+    // filtr bo'sh qolsa, har kimga birinchi talaba qaytishi mumkin.
+    let student = await Student.findOne({ telegramId: strId });
 
     // 2. Agar topilmasa, so'rovda yuborilgan boshqa ma'lumotlar (email yoki phone) orqali qidirib ko'ramiz
     if (!student && (email || phone)) {
@@ -272,9 +297,8 @@ const getStudentByTelegramId = async (req, res) => {
         queryConditions.push({ email: String(email).trim().toLowerCase() });
       }
       if (phone) {
-        const cleanReqPhone = cleanPhone(phone);
-        queryConditions.push({ phone: { $regex: cleanReqPhone.slice(-9), $options: "i" } });
-        queryConditions.push({ phone: String(phone).trim() });
+        const reqPhoneRegex = phoneRegex(phone);
+        if (reqPhoneRegex) queryConditions.push({ phone: reqPhoneRegex });
       }
 
       if (queryConditions.length > 0) {
@@ -326,4 +350,5 @@ module.exports = {
   remove,
   getAdminStats,
   getStudentByTelegramId,
+  getById,
 };

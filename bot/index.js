@@ -67,9 +67,7 @@ if (token) {
     const telegramId = String(msg.from.id);
 
     try {
-      const existingStudent = await Student.findOne({
-        $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
-      });
+      const existingStudent = await Student.findOne({ telegramId });
 
       if (existingStudent) {
         await bot.sendMessage(
@@ -126,7 +124,6 @@ if (token) {
       }
 
       matchedStudent.telegramId = telegramId;
-      matchedStudent.telegram_id = telegramId;
       await matchedStudent.save();
 
       await bot.sendMessage(
@@ -185,9 +182,7 @@ if (token) {
   // --- Xaridlar tarixi ---
   const sendPurchaseHistory = async (chatId, telegramId) => {
     try {
-      const student = await Student.findOne({
-        $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
-      });
+      const student = await Student.findOne({ telegramId });
 
       if (!student) {
         return bot.sendMessage(chatId, "⚠️ Profilingiz topilmadi yoki admin tomonidan o'chirilgan. Qaytadan /start bosing.");
@@ -224,9 +219,7 @@ if (token) {
     const telegramId = String(msg.from.id);
     const text = msg.text.trim();
 
-    const student = await Student.findOne({
-      $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
-    });
+    const student = await Student.findOne({ telegramId });
 
     if (!student) {
       return bot.sendMessage(chatId, "⚠️ Profilingiz topilmadi. Qaytadan /start buyrug'ini yuboring.");
@@ -253,9 +246,7 @@ if (token) {
     try {
       await bot.answerCallbackQuery(query.id).catch(() => {});
 
-      const student = await Student.findOne({
-        $or: [{ telegramId: telegramId }, { telegram_id: telegramId }]
-      });
+      const student = await Student.findOne({ telegramId });
 
       if (!student) {
         await bot.sendMessage(chatId, "⚠️ Profilingiz topilmadi yoki o'chirilgan. Iltimos, /start buyrug'ini yuboring.");

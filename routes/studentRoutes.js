@@ -10,6 +10,7 @@ const {
   updateXP,
   getAdminStats,
   getStudentByTelegramId,
+  getById,
 } = require("../controllers/studentController");
 
 // 2. Maxsus routelar (/:id lardan YUQORIDA bo'lishi shart!)
@@ -21,7 +22,7 @@ router.get("/telegram/:telegramId", getStudentByTelegramId);
 
 // 4. Asosiy CRUD routelar
 router.route("/").get(getAll).post(create);
-router.route("/:id").put(update).delete(remove);
+router.route("/:id").get(getById).put(update).delete(remove);
 router.route("/:id/xp").patch(updateXP);
 
 module.exports = router;
