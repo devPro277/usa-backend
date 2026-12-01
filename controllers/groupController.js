@@ -20,25 +20,28 @@ const create = async (req, res) => {
   try {
     const { name, teacher, schedule, room } = req.body;
 
-    if (!name || !teacher) {
+    if (!name) {
       return res.status(400).json({
         success: false,
-        message: "Guruh nomi (name) va Ustoz ID (teacher) kiritilishi shart!",
+        message: "Guruh nomi (name) kiritilishi shart!",
       });
     }
 
-    // Ustoz mavjudligini tekshirish
-    const teacherExists = await Teacher.findById(teacher);
-    if (!teacherExists) {
-      return res.status(404).json({
-        success: false,
-        message: "Ko'rsatilgan ID bo'yicha ustoz topilmadi!",
-      });
+    // Ustoz ixtiyoriy: faqat berilgan bo'lsa mavjudligini tekshiramiz
+    const teacherId = teacher || null;
+    if (teacherId) {
+      const teacherExists = await Teacher.findById(teacherId);
+      if (!teacherExists) {
+        return res.status(404).json({
+          success: false,
+          message: "Ko'rsatilgan ID bo'yicha ustoz topilmadi!",
+        });
+      }
     }
 
     const group = await Group.create({
       name: String(name).trim(),
-      teacher,
+      teacher: teacherId,
       schedule: schedule ? String(schedule).trim() : "",
       room: room ? String(room).trim() : "",
     });
@@ -68,14 +71,19 @@ const update = async (req, res) => {
 
     if (name !== undefined) group.name = String(name).trim();
     if (teacher !== undefined) {
-      const teacherExists = await Teacher.findById(teacher);
-      if (!teacherExists) {
-        return res.status(404).json({
-          success: false,
-          message: "Ko'rsatilgan ID bo'yicha ustoz topilmadi!",
-        });
+      if (!teacher) {
+        // Ustozni guruhdan ajratish
+        group.teacher = null;
+      } else {
+        const teacherExists = await Teacher.findById(teacher);
+        if (!teacherExists) {
+          return res.status(404).json({
+            success: false,
+            message: "Ko'rsatilgan ID bo'yicha ustoz topilmadi!",
+          });
+        }
+        group.teacher = teacher;
       }
-      group.teacher = teacher;
     }
     if (schedule !== undefined) group.schedule = String(schedule).trim();
     if (room !== undefined) group.room = String(room).trim();

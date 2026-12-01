@@ -11,7 +11,7 @@ const groupSchema = new mongoose.Schema(
     teacher: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Teacher",
-      required: [true, "Guruhga ustoz biriktirilishi shart!"],
+      default: null,
     },
     schedule: {
       type: String,
