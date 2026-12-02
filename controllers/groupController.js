@@ -1,7 +1,30 @@
 const Group = require("../models/Group");
 const Teacher = require("../models/Teacher");
 
-// Barcha guruhlarni olish (ustoz ma'lumotlari bilan birga)
+// Xatoliklarni frontend o'qiy oladigan { success:false, message } shakliga keltirish
+const handleError = (res, error, context) => {
+  console.error(`${context}:`, error);
+
+  // unique index (guruh nomi) buzilgan
+  if (error.code === 11000) {
+    return res.status(409).json({
+      success: false,
+      message: "Bunday nomli guruh allaqachon mavjud!",
+    });
+  }
+  if (error.name === "ValidationError") {
+    const message = Object.values(error.errors)
+      .map((e) => e.message)
+      .join(", ");
+    return res.status(400).json({ success: false, message });
+  }
+  if (error.name === "CastError") {
+    return res.status(400).json({ success: false, message: "Noto'g'ri ID formati!" });
+  }
+  return res.status(500).json({ success: false, message: error.message });
+};
+
+// Barcha guruhlarni olish (ustoz ma'lumotlari bilan birga). Ustozsiz guruhda teacher = null
 const getAll = async (req, res) => {
   try {
     const groups = await Group.find().populate("teacher").sort({ createdAt: -1 });
@@ -10,17 +33,16 @@ const getAll = async (req, res) => {
       data: groups,
     });
   } catch (error) {
-    console.error("Guruhlarni olishda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Guruhlarni olishda xatolik");
   }
 };
 
-// Yangi guruh qo'shish
+// Yangi guruh qo'shish (ustoz ixtiyoriy)
 const create = async (req, res) => {
   try {
     const { name, teacher, schedule, room } = req.body;
 
-    if (!name) {
+    if (!name || !String(name).trim()) {
       return res.status(400).json({
         success: false,
         message: "Guruh nomi (name) kiritilishi shart!",
@@ -53,8 +75,7 @@ const create = async (req, res) => {
       data: populatedGroup,
     });
   } catch (error) {
-    console.error("Guruh qo'shishda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Guruh qo'shishda xatolik");
   }
 };
 
@@ -69,7 +90,15 @@ const update = async (req, res) => {
       return res.status(404).json({ success: false, message: "Guruh topilmadi!" });
     }
 
-    if (name !== undefined) group.name = String(name).trim();
+    if (name !== undefined) {
+      if (!String(name).trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Guruh nomi (name) bo'sh bo'lishi mumkin emas!",
+        });
+      }
+      group.name = String(name).trim();
+    }
     if (teacher !== undefined) {
       if (!teacher) {
         // Ustozni guruhdan ajratish
@@ -96,8 +125,7 @@ const update = async (req, res) => {
       data: updatedGroup,
     });
   } catch (error) {
-    console.error("Guruhni tahrirlashda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Guruhni tahrirlashda xatolik");
   }
 };
 
@@ -118,8 +146,7 @@ const remove = async (req, res) => {
       data: { _id: id },
     });
   } catch (error) {
-    console.error("Guruhni o'chirishda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Guruhni o'chirishda xatolik");
   }
 };
 

@@ -1,4 +1,20 @@
 const Teacher = require("../models/Teacher");
+const Group = require("../models/Group");
+
+const handleError = (res, error, context) => {
+  console.error(`${context}:`, error);
+
+  if (error.name === "ValidationError") {
+    const message = Object.values(error.errors)
+      .map((e) => e.message)
+      .join(", ");
+    return res.status(400).json({ success: false, message });
+  }
+  if (error.name === "CastError") {
+    return res.status(400).json({ success: false, message: "Noto'g'ri ID formati!" });
+  }
+  return res.status(500).json({ success: false, message: error.message });
+};
 
 // Barcha ustozlarni olish
 const getAll = async (req, res) => {
@@ -9,8 +25,7 @@ const getAll = async (req, res) => {
       data: teachers,
     });
   } catch (error) {
-    console.error("Ustozlarni olishda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Ustozlarni olishda xatolik");
   }
 };
 
@@ -19,7 +34,7 @@ const create = async (req, res) => {
   try {
     const { name, phone, subject, telegramChatId } = req.body;
 
-    if (!name) {
+    if (!name || !String(name).trim()) {
       return res.status(400).json({
         success: false,
         message: "Ustozning ismi (name) kiritilishi shart!",
@@ -38,8 +53,7 @@ const create = async (req, res) => {
       data: teacher,
     });
   } catch (error) {
-    console.error("Ustoz qo'shishda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Ustoz qo'shishda xatolik");
   }
 };
 
@@ -54,7 +68,15 @@ const update = async (req, res) => {
       return res.status(404).json({ success: false, message: "Ustoz topilmadi!" });
     }
 
-    if (name !== undefined) teacher.name = String(name).trim();
+    if (name !== undefined) {
+      if (!String(name).trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Ustozning ismi (name) bo'sh bo'lishi mumkin emas!",
+        });
+      }
+      teacher.name = String(name).trim();
+    }
     if (phone !== undefined) teacher.phone = String(phone).trim();
     if (subject !== undefined) teacher.subject = String(subject).trim();
     if (telegramChatId !== undefined) teacher.telegramChatId = String(telegramChatId).trim();
@@ -66,8 +88,7 @@ const update = async (req, res) => {
       data: updatedTeacher,
     });
   } catch (error) {
-    console.error("Ustozni tahrirlashda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Ustozni tahrirlashda xatolik");
   }
 };
 
@@ -83,13 +104,15 @@ const remove = async (req, res) => {
 
     await Teacher.deleteOne({ _id: id });
 
+    // Shu ustozga biriktirilgan guruhlar ustozsiz qoladi (osilib qolgan ID bo'lmasin)
+    await Group.updateMany({ teacher: id }, { $set: { teacher: null } });
+
     return res.status(200).json({
       success: true,
       data: { _id: id },
     });
   } catch (error) {
-    console.error("Ustozni o'chirishda xatolik:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return handleError(res, error, "Ustozni o'chirishda xatolik");
   }
 };
 
