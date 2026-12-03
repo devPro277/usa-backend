@@ -1,5 +1,6 @@
 const Student = require("../models/Student");
 const Order = require("../models/Order");
+const Transaction = require("../models/Transaction");
 
 // Telefon raqamni standart shaklga keltirish (faqat raqamlar)
 const cleanPhone = (phone) => String(phone || "").replace(/\D/g, "");
@@ -10,6 +11,25 @@ const phoneRegex = (phone) => {
   const last9 = cleanPhone(phone).slice(-9);
   if (last9.length < 9) return null;
   return new RegExp(last9.split("").join("\\D*") + "\\D*$");
+};
+
+// Guruh nomini regex uchun xavfsiz qilish (".", "+", "(" kabi belgilar maxsus ma'no bermasin)
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// XP o'zgarishini tarixga yozish. Tarix yozilmay qolsa ham XP o'zgarishi bekor qilinmaydi.
+const logTransaction = async (student, delta, title) => {
+  if (!delta) return;
+  try {
+    await Transaction.create({
+      student: student._id,
+      amount: delta,
+      type: delta > 0 ? "plus" : "minus",
+      title: (title && String(title).trim()) || (delta > 0 ? "XP mukofoti" : "XP ayirildi"),
+      balanceAfter: Number(student.xp) || 0,
+    });
+  } catch (error) {
+    console.error(`Tranzaksiyani yozishda xatolik: ${error.message}`);
+  }
 };
 
 // @desc    Hamma talabalarni olish
@@ -23,7 +43,8 @@ const getAll = async (req, res) => {
     let query = {};
 
     if (group) {
-      query.group = group;
+      // "frontend-01" va "Frontend-01" bir xil guruh sanaladi (katta-kichik harf va chetdagi bo'shliqlar e'tiborga olinmaydi)
+      query.group = new RegExp(`^\\s*${escapeRegex(String(group).trim())}\\s*$`, "i");
     }
 
     const students = await Student.find(query).sort({ xp: -1 });
@@ -99,7 +120,7 @@ const create = async (req, res) => {
 const updateXP = async (req, res) => {
   try {
     const { id } = req.params;
-    const { amount } = req.body;
+    const { amount, reason } = req.body;
 
     if (amount === undefined || isNaN(amount)) {
       return res.status(400).json({
@@ -120,6 +141,9 @@ const updateXP = async (req, res) => {
         message: "Talaba topilmadi!",
       });
     }
+
+    // XP o'zgarishi "Oxirgi tranzaksiyalar" tarixiga yoziladi
+    await logTransaction(updatedStudent, Number(amount), reason);
 
     const studentObj = updatedStudent.toObject();
 
@@ -151,6 +175,8 @@ const update = async (req, res) => {
       return res.status(404).json({ success: false, message: "Talaba topilmadi!" });
     }
 
+    const oldXp = Number(student.xp) || 0;
+
     const newName = fullName || name;
     if (newName !== undefined) student.fullName = String(newName).trim();
 
@@ -166,6 +192,14 @@ const update = async (req, res) => {
     if (group !== undefined) student.group = String(group).trim();
 
     const updatedStudent = await student.save();
+
+    // Admin XP ni to'g'ridan-to'g'ri o'zgartirgan bo'lsa, farq tarixga yoziladi
+    await logTransaction(
+      updatedStudent,
+      (Number(updatedStudent.xp) || 0) - oldXp,
+      "Admin tomonidan tuzatildi"
+    );
+
     const studentObj = updatedStudent.toObject();
 
     return res.status(200).json({
@@ -214,6 +248,8 @@ const remove = async (req, res) => {
     }
 
     await Student.deleteOne({ _id: id });
+    // O'chirilgan talabaning tranzaksiyalari ham tozalanadi
+    await Transaction.deleteMany({ student: id });
 
     return res.status(200).json({
       success: true,
@@ -322,12 +358,27 @@ const getStudentByTelegramId = async (req, res) => {
 
     const studentObj = student.toObject ? student.toObject() : student;
 
+    // Oxirgi 10 ta XP tranzaksiyasi (yangisi birinchi). Xato bo'lsa profil baribir qaytadi.
+    const recentTransactions = await Transaction.find({ student: student._id })
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean()
+      .catch(() => []);
+
     const formattedStudent = {
       ...studentObj,
       fullName: studentObj.fullName || studentObj.name || "Talaba",
       phone: studentObj.phone || "Biriktirilmagan",
       group: studentObj.group || studentObj.groupName || "Guruhsiz",
       xp: studentObj.xp !== undefined ? studentObj.xp : (studentObj.points || 0),
+      transactions: recentTransactions.map((tx) => ({
+        id: String(tx._id),
+        title: tx.title,
+        amount: tx.amount,
+        type: tx.type,
+        balanceAfter: tx.balanceAfter,
+        date: tx.createdAt,
+      })),
     };
 
     return res.status(200).json({
