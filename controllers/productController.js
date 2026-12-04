@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Product = require("../models/Product");
 const Student = require("../models/Student");
 const bot = require("../bot/index"); 
+const Transaction = require("../models/Transaction");
 
 // @desc    Barcha mahsulotlarni olish
 // @route   GET /api/products
@@ -163,6 +164,10 @@ const buyProduct = async (req, res) => {
 
     await session.commitTransaction();
     session.endSession();
+
+    // Ayirilgan XP "Oxirgi tranzaksiyalar" tarixiga yoziladi.
+    // Commitdan keyin yoziladi: tarix yozilmay qolsa ham xarid bekor bo'lmaydi (xato faqat logga tushadi).
+    await Transaction.log(student, -product.xp_cost, `Xarid: ${product.name}`);
 
     // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH (Bir nechta admin ID bo'lsa ham ishlaydi)
     const adminIds = process.env.ADMIN_TELEGRAM_ID

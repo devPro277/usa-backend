@@ -3,6 +3,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const Student = require('../models/Student'); 
 const Product = require('../models/Product');
 const Order = require('../models/Order');
+const Transaction = require('../models/Transaction');
 
 // Telefon raqamidan faqat oxirgi 9 ta raqamni ajratib olish
 const normalizePhone = (rawPhone) => {
@@ -297,6 +298,9 @@ if (token) {
           await bot.sendMessage(chatId, "⚠️ Tranzaksiyada xatolik yuz berdi.");
           return;
         }
+
+        // Ayirilgan XP tranzaksiyalar tarixiga yoziladi (Mini App dagi "Oxirgi tranzaksiyalar" shu yerdan oladi)
+        await Transaction.log(updatedStudent, -product.xp_cost, `Xarid: ${updatedProduct.name}`);
 
         await Order.create({
           student: updatedStudent._id,
