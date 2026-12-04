@@ -3,7 +3,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const Student = require('../models/Student'); 
 const Product = require('../models/Product');
 const Order = require('../models/Order');
-const Transaction = require('../models/Transaction');
+const { purchaseProduct, PurchaseError } = require('../services/purchaseService');
 
 // Telefon raqamidan faqat oxirgi 9 ta raqamni ajratib olish
 const normalizePhone = (rawPhone) => {
@@ -265,76 +265,60 @@ if (token) {
 
       if (data.startsWith("buy:")) {
         const productId = data.replace("buy:", "");
-        const product = await Product.findById(productId);
 
-        if (!product || product.stock <= 0) {
-          await bot.sendMessage(chatId, "⚠️ Kechirasiz, ushbu mahsulot omborda tugagan.");
-          return;
+        // Web App "Do'kon" bilan bir xil xarid mantig'i (XP/ombor tekshiruvi, Order va Transaction yozish)
+        let result;
+        try {
+          result = await purchaseProduct({ student, productId });
+        } catch (err) {
+          if (err instanceof PurchaseError) {
+            if (err.code === "INSUFFICIENT_XP") {
+              await bot.sendMessage(
+                chatId,
+                `⚠️ *XP yetarli emas!*\n\nSizda: *${err.extra.current} XP*\nKerak: *${err.extra.required} XP*`,
+                { parse_mode: "Markdown" }
+              );
+            } else if (err.code === "OUT_OF_STOCK") {
+              await bot.sendMessage(chatId, "⚠️ Kechirasiz, ushbu mahsulot omborda tugagan.");
+            } else {
+              await bot.sendMessage(chatId, `⚠️ ${err.message}`);
+            }
+            return;
+          }
+          throw err;
         }
 
-        if ((student.xp || 0) < product.xp_cost) {
-          await bot.sendMessage(
-            chatId,
-            `⚠️ *XP yetarli emas!*\n\nSizda: *${student.xp || 0} XP*\nKerak: *${product.xp_cost} XP*`,
-            { parse_mode: "Markdown" }
-          );
-          return;
-        }
-
-        const updatedProduct = await Product.findOneAndUpdate(
-          { _id: product._id, stock: { $gt: 0 } },
-          { $inc: { stock: -1 } },
-          { new: true }
-        );
-
-        const updatedStudent = await Student.findOneAndUpdate(
-          { _id: student._id, xp: { $gte: product.xp_cost } },
-          { $inc: { xp: -product.xp_cost } },
-          { new: true }
-        );
-
-        if (!updatedStudent) {
-          await Product.findOneAndUpdate({ _id: product._id }, { $inc: { stock: 1 } });
-          await bot.sendMessage(chatId, "⚠️ Tranzaksiyada xatolik yuz berdi.");
-          return;
-        }
-
-        // Ayirilgan XP tranzaksiyalar tarixiga yoziladi (Mini App dagi "Oxirgi tranzaksiyalar" shu yerdan oladi)
-        await Transaction.log(updatedStudent, -product.xp_cost, `Xarid: ${updatedProduct.name}`);
-
-        await Order.create({
-          student: updatedStudent._id,
-          product: updatedProduct._id,
-          productName: updatedProduct.name,
-          xpSpent: product.xp_cost,
-          status: 'pending',
-        });
+        const { student: updatedStudent, product: updatedProduct } = result;
+        const spentXp = updatedProduct.xp_cost;
 
         await bot.sendMessage(
           chatId,
-          `🎉 *Xarid muvaffaqiyatli amalga oshirildi!*\n\n📦 Mahsulot: *${updatedProduct.name}*\n💳 Yechilgan XP: *-${product.xp_cost} XP*\n💰 Qolgan XP balans: *${updatedStudent.xp} XP*`,
+          `🎉 *Xarid muvaffaqiyatli amalga oshirildi!*\n\n📦 Mahsulot: *${updatedProduct.name}*\n💳 Yechilgan XP: *-${spentXp} XP*\n💰 Qolgan XP balans: *${updatedStudent.xp} XP*`,
           { parse_mode: "Markdown", ...buildMainMenuKeyboard() }
         );
 
         // Admin telegram notification
-        const adminIds = process.env.ADMIN_TELEGRAM_ID ? process.env.ADMIN_TELEGRAM_ID.split(",") : [];
+        const adminIds = process.env.ADMIN_TELEGRAM_ID
+          ? process.env.ADMIN_TELEGRAM_ID.split(",").map((id) => id.trim()).filter(Boolean)
+          : [];
         const adminMessage = 
           `🛍️ *YANGI XARID AMALGA OSHIRILDI!*\n\n` +
           `👤 *O'quvchi:* ${updatedStudent.fullName || updatedStudent.firstName}\n` +
           `📞 *Telefon:* ${updatedStudent.phone || "Kiritilmagan"}\n` +
           `📚 *Guruh:* ${updatedStudent.group || "Kiritilmagan"}\n` +
           `🎁 *Mahsulot:* ${updatedProduct.name}\n` +
-          `💰 *Sarflangan XP:* ${product.xp_cost} XP\n` +
+          `💰 *Sarflangan XP:* ${spentXp} XP\n` +
           `📦 *Omborda qoldi:* ${updatedProduct.stock} ta`;
 
         for (const adminId of adminIds) {
           try {
-            await bot.sendMessage(adminId.trim(), adminMessage, { parse_mode: "Markdown" });
+            await bot.sendMessage(adminId, adminMessage, { parse_mode: "Markdown" });
           } catch (err) {}
         }
       }
     } catch (error) {
       console.error(`callback_query xatoligi: ${error.message}`);
+      await bot.sendMessage(chatId, "⚠️ Amalni bajarishda xatolik yuz berdi. Iltimos, keyinroq urinib ko'ring.").catch(() => {});
     }
   });
 
