@@ -1,10 +1,6 @@
 const Product = require("../models/Product");
 const bot = require("../bot/index");
-const {
-  purchaseProduct,
-  findStudent,
-  PurchaseError,
-} = require("../services/purchaseService");
+const { purchaseProduct, notifyAdmins, PurchaseError } = require("../services/purchaseService");
 
 // @desc    Barcha mahsulotlarni olish
 // @route   GET /api/products
@@ -86,74 +82,34 @@ const deleteProduct = async (req, res) => {
   }
 };
 
-// @desc    Mahsulot xarid qilish (Web App "Do'kon") va Adminga bildirishnoma yuborish
+// @desc    Mahsulot xarid qilish (XP yechiladi, ombor kamayadi, Order va Transaction yoziladi, adminga xabar ketadi)
 // @route   POST /api/products/buy
-// Xarid mantig'i (XP/ombor tekshiruvi, Order va Transaction yozish) services/purchaseService.js da —
-// Telegram botdagi "Market" ham aynan shuni ishlatadi.
+// Asosiy mantiq services/purchaseService.js da — Telegram botdagi "Market" xaridi ham aynan shuni ishlatadi.
 const buyProduct = async (req, res) => {
-  try {
-    const { studentId, productId } = req.body;
+  const { studentId, productId } = req.body || {};
 
-    console.log("📥 BUY REQUEST RECEIVED:", { studentId, productId });
+  console.log("📥 BUY REQUEST RECEIVED:", { studentId, productId });
 
-    if (!studentId || !productId) {
-      return res.status(400).json({
-        success: false,
-        message: "studentId va productId kiritilishi shart!",
-      });
-    }
-
-    const foundStudent = await findStudent(studentId);
-    if (!foundStudent) {
-      console.error("❌ Student topilmadi:", studentId);
-      return res.status(404).json({ success: false, message: "Talaba topilmadi!" });
-    }
-
-    const { student, product } = await purchaseProduct({
-      student: foundStudent,
-      productId,
+  if (!studentId || !productId) {
+    return res.status(400).json({
+      success: false,
+      message: "studentId va productId kiritilishi shart!",
     });
+  }
 
-    // 📩 ADMIN TELEGRAM BOTIGA XABAR YUBORISH (Bir nechta admin ID bo'lsa ham ishlaydi)
-    // Xarid allaqachon saqlangan: xabar yuborilmay qolsa ham xarid bekor bo'lmaydi.
-    const adminIds = process.env.ADMIN_TELEGRAM_ID
-      ? process.env.ADMIN_TELEGRAM_ID.split(",").map((id) => id.trim()).filter(Boolean)
-      : [];
+  try {
+    const result = await purchaseProduct({ student: studentId, productId });
 
-    if (adminIds.length > 0) {
-      const messageText =
-`🛍 *YANGI XARID AMALGA OSHIRILDI!*
-
-👤 *Talaba:* ${student.fullName || student.firstName || student.name || "Noma'lum"}
-📞 *Tel:* ${student.phone || student.phoneNumber || "Kiritilmagan"}
-👥 *Guruh:* ${student.group || "Noma'lum"}
-🎁 *Mahsulot:* ${product.name}
-💰 *Narxi:* ${product.xp_cost} XP
-📉 *Qolgan balans:* ${student.xp} XP
-📦 *Qolgan sotuv soni:* ${product.stock} ta`;
-
-      for (const adminId of adminIds) {
-        try {
-          if (bot && typeof bot.sendMessage === "function") {
-            await bot.sendMessage(adminId, messageText, { parse_mode: "Markdown" });
-            console.log(`✅ Adminga (${adminId}) xabar muvaffaqiyatli ketdi!`);
-          } else {
-            console.warn("⚠️ Bot instance topilmadi yoki sendMessage funksiyasi yo'q!");
-          }
-        } catch (botErr) {
-          console.error(`❌ Admin (${adminId}) ga Telegram xabar yuborishda xatolik:`, botErr.message);
-        }
-      }
-    } else {
-      console.warn("⚠️ ADMIN_TELEGRAM_ID .env da topilmadi yoki bo'sh!");
-    }
+    // Adminga xabar javobni kechiktirmasligi uchun kutib o'tirilmaydi (notifyAdmins xato tashlamaydi)
+    notifyAdmins(bot, result);
 
     return res.status(200).json({
       success: true,
-      message: `Tabriklaymiz! "${product.name}" muvaffaqiyatli xarid qilindi!`,
+      message: `Tabriklaymiz! "${result.product.name}" muvaffaqiyatli xarid qilindi!`,
       data: {
-        remainingXP: student.xp,
-        remainingStock: product.stock,
+        remainingXP: result.student.xp,
+        remainingStock: result.product.stock,
+        orderId: result.order._id,
       },
     });
   } catch (error) {

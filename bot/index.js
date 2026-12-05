@@ -3,7 +3,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const Student = require('../models/Student'); 
 const Product = require('../models/Product');
 const Order = require('../models/Order');
-const { purchaseProduct, PurchaseError } = require('../services/purchaseService');
+const { purchaseProduct, notifyAdmins, PurchaseError } = require('../services/purchaseService');
 
 // Telefon raqamidan faqat oxirgi 9 ta raqamni ajratib olish
 const normalizePhone = (rawPhone) => {
@@ -266,59 +266,35 @@ if (token) {
       if (data.startsWith("buy:")) {
         const productId = data.replace("buy:", "");
 
-        // Web App "Do'kon" bilan bir xil xarid mantig'i (XP/ombor tekshiruvi, Order va Transaction yozish)
-        let result;
         try {
-          result = await purchaseProduct({ student, productId });
+          // Mini App "Do'kon" bilan BIR XIL xarid mantiqi: XP tekshiruvi, ombor, Order va Transaction yozuvi
+          const result = await purchaseProduct({ student, productId });
+
+          await bot.sendMessage(
+            chatId,
+            `🎉 *Xarid muvaffaqiyatli amalga oshirildi!*\n\n📦 Mahsulot: *${result.product.name}*\n💳 Yechilgan XP: *-${result.xpSpent} XP*\n💰 Qolgan XP balans: *${result.student.xp} XP*`,
+            { parse_mode: "Markdown", ...buildMainMenuKeyboard() }
+          );
+
+          await notifyAdmins(bot, result);
         } catch (err) {
-          if (err instanceof PurchaseError) {
-            if (err.code === "INSUFFICIENT_XP") {
-              await bot.sendMessage(
-                chatId,
-                `⚠️ *XP yetarli emas!*\n\nSizda: *${err.extra.current} XP*\nKerak: *${err.extra.required} XP*`,
-                { parse_mode: "Markdown" }
-              );
-            } else if (err.code === "OUT_OF_STOCK") {
-              await bot.sendMessage(chatId, "⚠️ Kechirasiz, ushbu mahsulot omborda tugagan.");
-            } else {
-              await bot.sendMessage(chatId, `⚠️ ${err.message}`);
-            }
-            return;
+          if (err instanceof PurchaseError && err.code === "NOT_ENOUGH_XP") {
+            await bot.sendMessage(
+              chatId,
+              `⚠️ *XP yetarli emas!*\n\nSizda: *${err.details.have} XP*\nKerak: *${err.details.need} XP*`,
+              { parse_mode: "Markdown" }
+            );
+          } else if (err instanceof PurchaseError && (err.code === "OUT_OF_STOCK" || err.code === "PRODUCT_NOT_FOUND")) {
+            await bot.sendMessage(chatId, "⚠️ Kechirasiz, ushbu mahsulot omborda tugagan.");
+          } else {
+            console.error(`buy callback xatoligi: ${err.message}`);
+            await bot.sendMessage(chatId, "⚠️ Tranzaksiyada xatolik yuz berdi.");
           }
-          throw err;
         }
-
-        const { student: updatedStudent, product: updatedProduct } = result;
-        const spentXp = updatedProduct.xp_cost;
-
-        await bot.sendMessage(
-          chatId,
-          `🎉 *Xarid muvaffaqiyatli amalga oshirildi!*\n\n📦 Mahsulot: *${updatedProduct.name}*\n💳 Yechilgan XP: *-${spentXp} XP*\n💰 Qolgan XP balans: *${updatedStudent.xp} XP*`,
-          { parse_mode: "Markdown", ...buildMainMenuKeyboard() }
-        );
-
-        // Admin telegram notification
-        const adminIds = process.env.ADMIN_TELEGRAM_ID
-          ? process.env.ADMIN_TELEGRAM_ID.split(",").map((id) => id.trim()).filter(Boolean)
-          : [];
-        const adminMessage = 
-          `🛍️ *YANGI XARID AMALGA OSHIRILDI!*\n\n` +
-          `👤 *O'quvchi:* ${updatedStudent.fullName || updatedStudent.firstName}\n` +
-          `📞 *Telefon:* ${updatedStudent.phone || "Kiritilmagan"}\n` +
-          `📚 *Guruh:* ${updatedStudent.group || "Kiritilmagan"}\n` +
-          `🎁 *Mahsulot:* ${updatedProduct.name}\n` +
-          `💰 *Sarflangan XP:* ${spentXp} XP\n` +
-          `📦 *Omborda qoldi:* ${updatedProduct.stock} ta`;
-
-        for (const adminId of adminIds) {
-          try {
-            await bot.sendMessage(adminId, adminMessage, { parse_mode: "Markdown" });
-          } catch (err) {}
-        }
+        return;
       }
     } catch (error) {
       console.error(`callback_query xatoligi: ${error.message}`);
-      await bot.sendMessage(chatId, "⚠️ Amalni bajarishda xatolik yuz berdi. Iltimos, keyinroq urinib ko'ring.").catch(() => {});
     }
   });
 
